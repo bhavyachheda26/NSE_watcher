@@ -247,6 +247,14 @@ def run_once(want, always):
     # Cold start (no saved state): only alert on filings from the last 10 minutes.
     since = now - timedelta(minutes=10) if first else None
     n = process(items, seen, want, announce=True, since=since)
+    # Once a day: "I'm alive" message, so silence can be told apart from a dead watcher.
+    today = now.strftime("%Y-%m-%d")
+    if state.get("heartbeat") != today:
+        times = [i["time"] for i in items if i["time"]]
+        newest = max(times).strftime("%d-%b %H:%M") if times else "unknown"
+        telegram(f"NSE watcher active at {now:%H:%M} IST. Checked {len(items)} filings; newest NSE filing {newest}. "
+                 "Alerts follow only when a filing matches the filter.")
+        state["heartbeat"] = today
     state["seen"] = sorted(seen)[-5000:]
     json.dump(state, open(STATE_ONCE, "w"))
     print(f"{now:%H:%M:%S} IST checked {len(items)} items, {n} alert(s)" + (" (cold start)" if first else ""))
