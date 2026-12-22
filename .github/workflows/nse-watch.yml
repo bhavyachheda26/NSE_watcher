@@ -1,0 +1,57 @@
+name: NSE watcher
+
+on:
+  schedule:
+    # every 5 minutes, Mon-Fri, 03:00-10:55 UTC = 08:30-16:25 IST
+    # (the script itself only acts between 9:00 and 15:45 IST)
+    - cron: "*/5 3-10 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to run"
+        type: choice
+        default: test-feed
+        options:
+          - test-feed
+          - test-telegram
+          - run-now-any-hour
+
+concurrency:
+  group: nse-watcher
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore saved state (what was already alerted)
+        uses: actions/cache@v4
+        with:
+          path: state_once.json
+          key: nse-state-${{ github.run_id }}
+          restore-keys: nse-state-
+
+      - name: Test the NSE feed
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'test-feed'
+        run: python3 nse_alert.py --test
+
+      - name: Test Telegram
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'test-telegram'
+        run: python3 nse_alert.py --telegram-test
+
+      - name: Run now (any hour)
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'run-now-any-hour'
+        run: python3 nse_alert.py --once --always
+
+      - name: Scheduled check
+        if: github.event_name == 'schedule'
+        run: python3 nse_alert.py --once
